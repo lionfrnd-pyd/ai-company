@@ -1,9 +1,17 @@
-# AI Company OS · v0.1
+# AI Company OS · v0.3.0
 
-CEO(사람)가 업무를 지시하면 COO가 전략기획 및 개발 Agent에게 위임하고 결과를 종합하는 초기 MVP입니다.
+CEO → COO → 전략기획/개발 Agent. V0.2 SQLite 업무관리와 V0.3 공개 웹 조사 통합.
 
-## Ubuntu / WSL (Python 3.11 이상 권장)
-
+## 실행 (Ubuntu/WSL, Python 3.11+)
+기존 사용자:
+```bash
+cd ai-company
+git pull --ff-only
+source .venv/bin/activate
+pip install -r requirements.txt
+python main.py --demo
+```
+신규 사용자:
 ```bash
 git clone https://github.com/lionfrnd-pyd/ai-company.git
 cd ai-company
@@ -15,32 +23,42 @@ chmod 600 .env
 nano .env
 python main.py
 ```
+개인 OPENAI_API_KEY 설정. OPENAI_MODEL 및 선택적 OPENAI_RESEARCH_MODEL은 계정에서 사용 가능한 Responses API 웹 검색 지원 모델로 설정. ChatGPT 구독과 API는 별도 요금. 데모는 실제 검색/AI 호출 없음.
 
-.env에 개인 OpenAI API 키를 설정하세요. OPENAI_MODEL은 계정에서 사용 가능한 모델로 변경할 수 있습니다. ChatGPT 구독과 API 요금은 별도입니다.
+## CEO 콘솔
+| 명령 | 역할 |
+|---|---|
+| 일반 문장 | 등록 후 실행 (검색 없음) |
+| /research 최근 해외 수익형 앱 5개 조사 | 공개 웹 조사 실행 |
+| /new 내용 | 일반 업무 대기 등록 |
+| /newresearch 내용 | 조사 업무 대기 등록 |
+| /run 1 | 대기 업무 실행 |
+| /list open | 미완료 업무 |
+| /list all | 전체 목록 (최근 50건) |
+| /show 1 | 보고서 및 출처 |
+| /events 1 | 실행 및 결재 이력 |
+| /search 키워드 | 로컬 DB 검색 |
+| /approve 1 메모 | 보고서 승인 |
+| /reject 1 사유 | 반려 |
+| /followup 1 내용 | 승인된 과거 보고서 참조 등록 |
+| /retry 1 | 실패 업무 재등록 |
+| /recover 1 CONFIRM | 중단 업무 복구 (다른 실행이 없을 때만) |
+| /summary | 상태별 건수 |
+| /help | 도움말 |
 
-API 호출 없이 데모: `python main.py --demo`  
-API 호출 없이 테스트: `python -m unittest discover -s tests -v`
+PENDING → RUNNING → REVIEW → COMPLETED/REJECTED, 실패 시 FAILED. 자동 재시도 없음.
+DB: data/live.sqlite3 또는 data/demo.sqlite3. --db 경로 지정 가능. 모드 혼용 금지.
+DB는 평문이며 Git에서 제외. 단일 운영자 CLI. 모든 시간 UTC. 백업은 종료 후 수행.
 
-데모와 단위 테스트는 표준 라이브러리만 사용합니다. 실제 AI 실행에는 requirements.txt의 패키지가 필요합니다.
+## 조사
+/research 또는 /newresearch로 공개 검색을 명시적으로 허용한다. 전략기획 Agent만 WebSearchTool 사용. API가 반환한 URL 인용 메타데이터와 완료 검색 호출 수를 프로그램이 수집하여 보고서 끝에 첨부한다. 검색 호출을 확인하지 못하면 실패 처리한다. 인용 URL이 없으면 명시한다. 인용의 정확한 주장 뒷받침 여부는 CEO가 검토해야 한다. 검색에 민감 정보를 넣지 않는다. /search는 인터넷이 아닌 DB 검색이다.
 
-실행 예: "신규 수익형 앱의 사업성 및 기술 구현 계획을 검토해줘."
-종료: exit 또는 quit
+## 제한
+실제 소스 수정, 배포, 지출, 고객 연락, 스케줄러, 비용 집계는 아직 지원하지 않는다. 승인 대상은 보고서 수락뿐. 과거 업무는 /followup으로 선택한 승인된 자료만 모델에 전달한다. API 호출 비용 제한은 계정에서 별도 관리한다. 모델 턴 제한은 금액 상한이 아니다. 실제 업무 및 선택한 자료가 API에 전송되므로 재직 회사 자료나 개인정보를 입력하지 않는다. SDK tracing 비활성화.
 
-## 구조
-- main.py: CEO CLI, 데모 및 오류 처리
-- ai_company/coo.py: COO와 전문 Agent 구성
-- prompts/: 직책별 업무 규정
-- tests/: 오프라인 단위 테스트
-
-## 범위 및 보안
-- v0.1은 자문/계획 전용입니다. 실제 웹 검색, 파일 수정, 배포, 지출, 외부 통신, 장기 기억, 정기 실행은 연결하지 않습니다.
-- 각 지시는 독립적으로 실행됩니다. 대화 기억은 유지하지 않습니다.
-- COO 및 전문 Agent의 최대 턴을 제한하지만 이는 비용 상한이 아닙니다. API 프로젝트 예산 및 사용량을 별도 관리하세요.
-- SDK 추적은 기본 비활성화합니다. 실제 모드에서는 입력이 API 제공자에게 전송됩니다.
-- 키, 업무 데이터, 개인 정보, 재직 중인 회사 내부 자료를 저장소나 프롬프트에 올리지 마세요.
-- 데모 출력은 고정된 예시이며 실제 AI 실행이 아닙니다.
-
-## 다음 버전
-v0.2: SQLite 기반 업무관리, 실행 이력 및 승인 대기 상태.
-
+## 테스트
+```bash
+python -m unittest discover -s tests -v
+```
+CI는 실제 키 없이 단위 테스트와 SDK 구성 검사. 유료 실검색은 별도 수동 테스트.
 공식 SDK: https://openai.github.io/openai-agents-python/

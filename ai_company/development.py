@@ -260,11 +260,17 @@ class Development:
         after=snapshot(stage)
         changed=apply_changes(clone,stage,before,after)
         git(clone,"add","-A")
-        if not git(clone,"diff","--cached","--name-only",capture=True):
-            raise TaskError("Git에 반영할 변경이 없습니다.")
-        # Run the configured test, not an Agent-generated command.
-        docker_run(cfg["image"],stage,cfg["test"])
-        if snapshot(stage)!=after:
+        staged=set(git(clone,"diff","--cached","--name-only","--no-renames","-z",capture=True).split("\0"))-{""}
+        if staged!=set(changed):
+            raise TaskError("Git에 반영되지 않은 변경이 있습니다. 무시 파일 및 생성물을 제거하세요.")
+        # Export the exact Git index to a separate clean test tree.
+        tested=work/"tested"
+        tested.mkdir(mode=0o700)
+        git(clone,"checkout-index","--all","--prefix="+str(tested)+"/")
+        if snapshot(tested)!=after:
+            raise TaskError("Git 인덱스와 개발 결과가 일치하지 않습니다.")
+        docker_run(cfg["image"],tested,cfg["test"])
+        if snapshot(tested)!=after:
             raise TaskError("테스트 중 소스 변경이 감지되었습니다.")
         git(clone,"-c","user.name=AI Company Developer","-c","user.email=ai-company@users.noreply.github.com",
             "-c","commit.gpgsign=false","commit","-m",f"AI Company development #{i}")
@@ -297,7 +303,7 @@ class Development:
             raise TaskError("기준 브랜치가 변경되었습니다.")
         clone=self.workspace(i)/"repo"
         sha=job["commit_sha"]
-        if not SHA_RE.fullmatch(sha or "") or not job["branch"].startswith("ai-company/"):
+        if not SHA_RE.fullmatch(sha or "") or not re.fullmatch(r"ai-company/[a-f0-9]{32}",job["branch"]):
             raise TaskError("개발 커밋 정보 오류")
         if git(clone,"rev-parse","HEAD",capture=True)!=sha:
             raise TaskError("승인 이후 커밋이 변경되었습니다.")

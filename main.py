@@ -55,6 +55,7 @@ def run_task(store,i,runner,output):
 
 def handle_dev(action,rest,dev,output):
     if action=="/dev":
+        dev.enabled()
         repo,_,instruction=rest.partition(" ")
         from dotenv import load_dotenv
         load_dotenv(ROOT/".env")

@@ -8,6 +8,7 @@ from ai_company import __version__
 from ai_company.coo import run_demo, run_live
 from ai_company.service import execute
 from ai_company.store import TaskStore, TaskError
+from ai_company.development import Development
 
 ROOT=Path(__file__).resolve().parent
 HELP="""일반 문장: 업무 등록 및 실행 (검색 없음)
@@ -25,6 +26,14 @@ HELP="""일반 문장: 업무 등록 및 실행 (검색 없음)
 /retry ID: 실패 업무 재등록
 /recover ID CONFIRM: 중단된 업무 실패 처리 (실행 중 아님을 확인)
 /summary: 상태별 건수
+/dev owner/repo 내용: 격리 개발 및 테스트
+/devlist: 개발 업무 목록
+/devshow ID: 개발 보고 및 커밋 SHA
+/devdiff ID: 변경 내용 검토
+/devapprove ID 전체SHA: 커밋 승인
+/devreject ID: 반려
+/devpublish ID: 승인 커밋 push 및 PR 등록
+/devevents ID: 개발 이력
 /help: 도움말
 exit: 종료"""
 
@@ -44,14 +53,61 @@ def run_task(store,i,runner,output):
     output(f"CEO 승인 대기: /approve {i} 또는 /reject {i}")
 
 
-def handle(command,store,runner,output):
+def handle_dev(action,rest,dev,output):
+    if action=="/dev":
+        repo,_,instruction=rest.partition(" ")
+        from dotenv import load_dotenv
+        load_dotenv(ROOT/".env")
+        i=dev.start(repo,instruction)
+        job=dev.get(i)
+        output(f"개발 #{i} 검토 대기 | SHA: {job['commit_sha']}")
+        output(job["summary"])
+        output(f"/devdiff {i} 로 변경 확인 후 /devapprove {i} 전체SHA")
+        return
+    if action=="/devlist":
+        for job in dev.list():
+            output(f"DEV #{job['id']} [{job['status']}] {job['repo']} {job['instruction'][:100]}")
+        return
+    raw,_,rest=rest.partition(" ")
+    try:
+        i=int(raw)
+        if i<1:
+            raise ValueError
+    except ValueError:
+        raise TaskError("양의 개발 업무 ID를 입력하세요.") from None
+    if action=="/devshow":
+        job=dev.get(i)
+        output(f"DEV #{i} [{job['status']}] {job['repo']} {job['instruction']}")
+        output(f"SHA: {job['commit_sha']} | {job['summary'] or ''} | PR: {job['pr_url'] or ''}")
+    elif action=="/devdiff":
+        output(dev.diff(i))
+    elif action=="/devapprove":
+        dev.decide(i,True,rest.strip())
+        output(f"승인 완료. PR 등록은 별도 /devpublish {i}")
+    elif action=="/devreject":
+        dev.decide(i,False)
+        output("반려 완료")
+    elif action=="/devpublish":
+        output(dev.publish(i))
+    elif action=="/devevents":
+        for e in dev.events(i):
+            output(f"{e['created_at']} UTC {e['event']} {e['detail']}")
+    else:
+        raise TaskError("알 수 없는 개발 명령")
+
+
+def handle(command,store,runner,output,dev=None):
     if not command.startswith("/"):
         run_task(store,store.create(command),runner,output)
         return
     action,_,rest=command.partition(" ")
     action=action.lower()
     rest=rest.strip()
-    if action=="/help":
+    if action.startswith("/dev"):
+        if dev is None:
+            raise TaskError("개발 기능 설정 필요")
+        handle_dev(action,rest,dev,output)
+    elif action=="/help":
         output(HELP)
     elif action in ("/new","/newresearch","/research"):
         i=store.create(rest,research=action!="/new")
@@ -115,6 +171,7 @@ def main(argv=None,input_fn=input,output=print):
     except (TaskError,OSError,sqlite3.Error) as exc:
         output(f"DB 초기화 실패: {type(exc).__name__}")
         return 2
+    dev=Development(store,store.path.resolve().parent/"dev-workspaces",ROOT/"config"/"development.json",mode)
     runner=run_demo if args.demo else live_runner
     output(f"AI Company OS v{__version__} | {mode.upper()} | /help")
     while True:
@@ -123,7 +180,7 @@ def main(argv=None,input_fn=input,output=print):
             if command.lower() in ("exit","quit"):
                 return 0
             if command:
-                handle(command,store,runner,output)
+                handle(command,store,runner,output,dev)
         except (EOFError,KeyboardInterrupt):
             output("종료")
             return 0

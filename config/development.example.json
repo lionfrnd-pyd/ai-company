@@ -1,0 +1,17 @@
+{
+  "repositories": {
+    "lionfrnd-pyd/ai-company": {
+      "base": "main",
+      "image": "ai-company-developer:local",
+      "test": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-v"
+      ]
+    }
+  }
+}
